@@ -10,4 +10,4 @@ Install into the local Maven repository (the other Java Lupa repositories need t
 
     mvn -B install
 
-Part of [Lupa](https://github.com/lupa-dev/lupa).
+Part of [Lupa](https://github.com/uselupa/lupa).
