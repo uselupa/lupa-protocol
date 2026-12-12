@@ -72,6 +72,10 @@ no longer listed. `ttl` is the time the probe has left.
              "expr": ["subtotal"], "maxHits": 50, "ttl": 540}]}
 ```
 
+The request carries `masking`, the version of the hiding rules the agent holds (0 for its built-in
+ones). When the server's version differs, the answer carries the rules under `masking`: `version`,
+`names`, `bodyNames`, `showOnly` and `shapes`; otherwise it is an empty string.
+
 About every thirty seconds, if more classes have loaded, the request also carries `classes`: the
 names of the application's own loaded classes, without library and generated classes.
 
@@ -96,10 +100,11 @@ to reading; a request outside those limits is answered with 403.
 | `GET /describe?app=..&class=..` | The methods of a class, with parameters and line range, asked from a running instance. Answers 202 while the question is on its way; repeat the call. |
 | `POST /session` | Sign in with `name` and `password`; answers a session token that is used like any other. With no account yet, `setupCode` creates the first one. |
 | `GET /people`, `POST /people`, `DELETE /people/{name}` | Accounts for the web screen. Only for someone who sees and may change every application. |
+| `GET /settings/masking`, `POST /settings/masking` | What the agents hide: `names`, `bodyNames`, `showOnly`. Anyone signed in can read it; only someone who sees and may change every application can change it. The change is audited. |
 | `GET /health` | Open, no token. |
 
 `POST /probes` also accepts `endLine` (a block watch: one watch that reports at every line with code
-from `line` to `endLine`, at most 60 lines; its defaults are 300 hits and 100 a second), `when`, `rate` and `instances` (a list of agent ids; empty means every
+from `line` to `endLine`, at most 60 lines; its defaults, like any line probe's, are 1000 hits and 100 a second), `when`, `rate` and `instances` (a list of agent ids; empty means every
 instance). A probe's `maxHits` is shared by all instances: when their hits together reach it, the
 server ends the probe and marks it `"ended": "limit"`.
 
@@ -113,6 +118,7 @@ server ends the probe and marks it `"ended": "limit"`.
 4. A failure inside the agent must never change the behaviour of the application.
 5. An exception probe passes on the very same exception. It never swallows, wraps or replaces it.
 6. A request from a server is checked exactly like a local one. A server cannot widen what an agent allows.
-7. Values held under sensitive names, and text shaped like a card number, an access token, an
-   e-mail address or a phone number, are masked inside the agent, before an event is stored or
-   leaves the process.
+7. Masking happens inside the agent, before an event is stored or leaves the process. The rules come
+   from the server (`masking`, see above). Until an agent has received them it masks values held under
+   sensitive names, and text shaped like a card number, an access token, an e-mail address or a phone
+   number. Rules it cannot read leave the ones in force unchanged.
