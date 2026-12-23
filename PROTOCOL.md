@@ -77,7 +77,9 @@ ones). When the server's version differs, the answer carries the rules under `ma
 `names`, `bodyNames`, `showOnly` and `shapes`; otherwise it is an empty string.
 
 About every thirty seconds, if more classes have loaded, the request also carries `classes`: the
-names of the application's own loaded classes, without library and generated classes.
+names of the application's own loaded classes, without library and generated classes. The server
+keeps them in memory only. When it has none, for example after a restart, its answer says
+`"sendClasses": true` and the agent sends the list again with its next call.
 
 Only events of server-managed probes are sent. Events of probes set on the agent's local endpoint
 stay on that machine.
@@ -107,6 +109,15 @@ to reading; a request outside those limits is answered with 403.
 from `line` to `endLine`, at most 60 lines; its defaults, like any line probe's, are 1000 hits and 100 a second), `when`, `rate` and `instances` (a list of agent ids; empty means every
 instance). A probe's `maxHits` is shared by all instances: when their hits together reach it, the
 server ends the probe and marks it `"ended": "limit"`.
+
+Asking for a line probe that the same person already has running, with the same lines, condition,
+expressions and instances, creates nothing: the answer is 200 with the running probe and
+`"existing": true`.
+
+A probe's `status` is `WAITING_FOR_AGENTS` when no connected instance has it, also when it captured
+something before; `ACTIVE` when at least one connected instance has it in place; `NOT_ACTIVE` when the
+connected ones could not place it; and `EXPIRED` when it has ended. `expiresAt` does not move while the
+application is away.
 
 ## Rules every agent must follow
 
