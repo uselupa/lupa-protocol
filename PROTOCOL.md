@@ -69,7 +69,7 @@ An agent that is given a server address calls it every two seconds. The server n
   "agent": "f5a42672-...",            "unique per agent process",
   "app": "orders",                    "the application this instance belongs to",
   "host": "orders-7d9f", "pid": 4012,
-  "probes": [{"id": "p1", "status": "ACTIVE", "hits": 3, "note": ""}],
+  "probes": [{"id": "p1", "status": "ACTIVE", "hits": 3, "note": "", "code": "java:9f31c2aa"}],
   "events": [{"time": "...", "probe": "p1", "location": "OrderService:17", "text": "subtotal=160.0"}]
 }
 ```
@@ -83,6 +83,11 @@ no longer listed. `ttl` is the time the probe has left.
 {"probes": [{"id": "p1", "kind": "line", "class": "demo.OrderService", "line": 17,
              "expr": ["subtotal"], "maxHits": 50, "ttl": 540}]}
 ```
+
+`code` is a short text that stands for the watched code and the lines it is on, made by the agent when
+it places a probe: the runtime, a colon and a checksum. It is optional. The server keeps the first one
+it hears for a probe. An instance that reports another one of the same runtime runs other code on
+those lines: the server drops what it captured and no longer lists the probe for it.
 
 The request carries `masking`, the version of the hiding rules the agent holds (0 for its built-in
 ones). When the server's version differs, the answer carries the rules under `masking`: `version`,
@@ -108,19 +113,21 @@ to reading; a request outside those limits is answered with 403.
 | `GET /probes` | All probes, each with an overall status, total hits and one report per agent. |
 | `DELETE /probes/{id}` | Remove a probe from every agent. |
 | `GET /events?app=..&probe=..&limit=..` | Captured values, newest last. The read is audited. |
-| `GET /audit?limit=..` | Who created, removed and read what. Only for users who see every application. |
+| `GET /audit?limit=..` | Who created, removed and read what, who signed in (`session.open`), and which sign-ins were refused (`session.refused`) or locked out (`session.locked`). Only for users who see every application. |
 | `GET /me` | The user behind the token: name, applications, whether they may change things. |
 | `GET /classes?app=..&q=..` | Up to 30 class names of the application that contain `q`, for picking one. |
 | `GET /describe?app=..&class=..` | The methods of a class, with parameters and line range, asked from a running instance. Answers 202 while the question is on its way; repeat the call. |
 | `POST /session` | Sign in with `name` and `password`; answers a session token that is used like any other. With no account yet, `setupCode` creates the first one. |
 | `GET /people`, `POST /people`, `DELETE /people/{name}` | Accounts for the web screen. Only for someone who sees and may change every application. |
-| `GET /settings/masking`, `POST /settings/masking` | What the agents hide: `names`, `bodyNames`, `showOnly`. Anyone signed in can read it; only someone who sees and may change every application can change it. The change is audited. |
+| `GET /settings/masking`, `POST /settings/masking` | What the agents hide: `names`, `bodyNames`, `showOnly`. Anyone signed in can read it; only someone who sees and may change every application can change it. A `POST` holds at least one of the three lists; a list that is left out stays as it is, and a name the server does not know is refused with 400. The change is audited. |
 | `GET /health` | Open, no token. |
 
 `POST /probes` also accepts `endLine` (a block watch: one watch that reports at every line with code
 from `line` to `endLine`, at most 60 lines; its defaults, like any line probe's, are 1000 hits and 100 a second), `when`, `rate` and `instances` (a list of agent ids; empty means every
 instance). A probe's `maxHits` is shared by all instances: when their hits together reach it, the
-server ends the probe and marks it `"ended": "limit"`.
+server ends the probe and marks it `"ended": "limit"`. When the connected instances run other code on
+the probe's lines, and none runs the code it was set on, the server ends it and marks it
+`"ended": "changed"`. An instance with other code has the status `CODE_CHANGED` in the probe's list.
 
 Asking for a line probe that the same person already has running, with the same lines, condition,
 expressions and instances, creates nothing: the answer is 200 with the running probe and
