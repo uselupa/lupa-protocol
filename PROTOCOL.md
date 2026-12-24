@@ -35,6 +35,18 @@ One captured hit of a line probe, or one function an exception passed through.
 | `probe`    | string | Id of the probe that fired. |
 | `location` | string | Short location: `OrderService:17` for a line probe, `CouponService.lookup:20` for an exception probe. |
 | `text`     | string | Captured values as `name=value` pairs. For an exception probe they follow the exception: `java.lang.IllegalStateException: message \| name=value ...`. |
+| `run`      | number | Which captures belong together, see below. Left out when the agent does not know, and by agents older than this field. |
+
+Calls that run at the same time send their captures mixed together. Two captures of one agent process belong
+together exactly when they have the same `run`; the number says nothing else.
+
+- For a block watch, a run is one call of a method, on whatever thread it runs and also when it waits in between
+  (`await`, `yield`). A method that calls itself, or another method in the block, begins a run for each call. When the
+  block is only a part of the method, such as the body of a loop, each pass through its first line begins a run.
+- The body of a lambda, or a Python generator expression, has the run of the call that is running it. A lambda that runs
+  later or on another thread has a run of its own.
+- For an exception probe, a run is one exception on its way through the methods.
+- A watch on one line sends no `run`: each capture stands alone. Neither do Kotlin suspend functions.
 
 ## Agent control endpoint (HTTP, loopback only)
 
