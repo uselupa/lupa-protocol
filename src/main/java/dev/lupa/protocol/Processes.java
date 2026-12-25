@@ -65,9 +65,14 @@ public final class Processes {
             one.put("version", version);
             // A running Python program can be joined from 3.14 on, which has a way in for debuggers; a
             // worker started by another Python program is joined together with the one that started it.
-            boolean worker = process.parent().flatMap(parent -> parent.info().command()).map(path -> path.substring(path.lastIndexOf('/') + 1).startsWith("python")).orElse(false);
+            boolean worker = process.parent().map(Processes::python).orElse(false);
             one.put("joinable", !worker && version.matches("3\\.(1[4-9]|[2-9]\\d)"));
             one.put("worker", worker);
+            // A server such as gunicorn or uvicorn only starts its workers: they connect, it does not. Their numbers
+            // let the server say that the program is connected.
+            List<Object> workers = new ArrayList<>();
+            process.children().filter(child -> workerOf(child, arguments) && workers.size() < 64).forEach(child -> workers.add(innerOrOwn(child.pid())));
+            one.put("workers", workers);
             try {
                 if (apart(process.pid(), "mnt")) {
                     one.put("inner", inner(process.pid()));
@@ -160,6 +165,28 @@ public final class Processes {
         return pid;
     }
 
+    private static long innerOrOwn(long pid) {
+        try {
+            return inner(pid);
+        } catch (IOException | RuntimeException noTable) {
+            return pid;
+        }
+    }
+
+    /**
+     * True for a worker of the program itself: a copy made by fork has the same command line, and one that Python starts
+     * fresh (uvicorn) says multiprocessing in it. Another program that a script happens to start is no worker of it.
+     */
+    private static boolean workerOf(ProcessHandle child, String[] arguments) {
+        String[] own = child.info().arguments().orElse(new String[0]);
+        return python(child) && (java.util.Arrays.equals(own, arguments) || String.join(" ", own).contains("multiprocessing"));
+    }
+
+    /** True when the process is a Python interpreter, whatever its version is called. */
+    private static boolean python(ProcessHandle process) {
+        return process.info().command().map(path -> path.substring(path.lastIndexOf('/') + 1).startsWith("python")).orElse(false);
+    }
+
     /** From a java command line, the jar or main class and nothing after it. */
     static String program(String[] command) {
         Set<String> takesValue = Set.of("-cp", "-classpath", "--class-path", "-p", "--module-path", "--add-modules", "--add-opens", "--add-exports",
@@ -213,7 +240,7 @@ public final class Processes {
         List<Long> all = new ArrayList<>();
         all.add(pid);
         ProcessHandle.of(pid).ifPresent(main -> main.descendants().forEach(child -> {
-            if (child.info().command().map(path -> path.substring(path.lastIndexOf('/') + 1).startsWith("python")).orElse(false) && all.size() < 64) {
+            if (python(child) && all.size() < 64) {
                 all.add(child.pid());
             }
         }));
