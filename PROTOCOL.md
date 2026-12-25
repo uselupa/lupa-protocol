@@ -91,7 +91,9 @@ those lines: the server drops what it captured and no longer lists the probe for
 
 The request carries `masking`, the version of the hiding rules the agent holds (0 for its built-in
 ones). When the server's version differs, the answer carries the rules under `masking`: `version`,
-`names`, `bodyNames`, `showOnly` and `shapes`; otherwise it is an empty string.
+`names`, `bodyNames`, `showOnly` and `shapes`; otherwise it is an empty string. The server hides by
+name only: `shapes` always switches off all six kinds an agent hides by itself until then. An agent
+takes a kind that is missing there as switched on.
 
 About every thirty seconds, if more classes have loaded, the request also carries `classes`: the
 names of the application's own loaded classes, without library and generated classes. The server
@@ -119,6 +121,7 @@ to reading; a request outside those limits is answered with 403.
 | `GET /describe?app=..&class=..` | The methods of a class, with parameters and line range, asked from a running instance. Answers 202 while the question is on its way; repeat the call. |
 | `POST /session` | Sign in with `name` and `password`; answers a session token that is used like any other. With no account yet, `setupCode` creates the first one. |
 | `GET /people`, `POST /people`, `DELETE /people/{name}` | Accounts for the web screen. Only for someone who sees and may change every application. |
+| `GET /discover`, `POST /discover` | The Java and Python programs that run on the server's machine and on machines with a host agent; connect or disconnect one. Only for someone who sees and may change every application: the list tells what else runs there. |
 | `GET /settings/masking`, `POST /settings/masking` | What the agents hide: `names`, `bodyNames`, `showOnly`. Anyone signed in can read it; only someone who sees and may change every application can change it. A `POST` holds at least one of the three lists; a list that is left out stays as it is, and a name the server does not know is refused with 400. The change is audited. |
 | `GET /health` | Open, no token. |
 
