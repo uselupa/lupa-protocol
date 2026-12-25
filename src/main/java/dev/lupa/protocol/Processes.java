@@ -44,7 +44,7 @@ public final class Processes {
             why = "This runs on a Java runtime without the attach module. Run it with a full JDK to connect running programs.";
         } catch (ReflectiveOperationException | RuntimeException failure) {
             available = false;
-            why = "The running Java programs could not be listed: " + failure;
+            why = "The running Java programs could not be listed (" + words(failure) + ")";
         }
         // Python programs can be seen but not joined while they run; they are listed with how to start them.
         ProcessHandle.allProcesses().forEach(process -> {
@@ -163,6 +163,18 @@ public final class Processes {
             }
         }
         return pid;
+    }
+
+    /** A failure in words for people: what it says itself, or its kind written out ("access denied"), never the name of a Java class with "null". */
+    public static String words(Throwable failure) {
+        Throwable cause = failure instanceof java.lang.reflect.InvocationTargetException && failure.getCause() != null ? failure.getCause() : failure;
+        String said = cause.getMessage();
+        String kind = cause.getClass().getSimpleName().replaceAll("(Exception|Error)$", "").replaceAll("(?<=[a-z])(?=[A-Z])", " ").toLowerCase(java.util.Locale.ROOT);
+        if (said == null || said.isBlank()) {
+            return cause instanceof java.net.ConnectException ? "connection refused" : kind.isEmpty() ? "no reason given" : kind;
+        }
+        // of a file only its name is said, without what is wrong with it
+        return cause instanceof java.nio.file.FileSystemException && !said.contains(": ") ? kind + ": " + said : said;
     }
 
     private static long innerOrOwn(long pid) {
@@ -326,7 +338,7 @@ public final class Processes {
             Thread.currentThread().interrupt();
             return "interrupted";
         } catch (IOException | RuntimeException failure) {
-            return "Python process " + pid + " could not be joined: " + failure;
+            return "Python process " + pid + " could not be joined (" + words(failure) + ")";
         }
     }
 
@@ -362,7 +374,7 @@ public final class Processes {
                     Files.copy(Path.of(jar), inside, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                     inside.toFile().setReadable(true, false);
                 } catch (IOException failure) {
-                    return "the agent could not be put into the container of process " + pid + " (its /tmp has to be writable): " + failure.getMessage();
+                    return "the agent could not be put into the container of process " + pid + " (its /tmp has to be writable; " + words(failure) + ")";
                 }
                 path = "/tmp/lupa-agent.jar";
             }
@@ -372,9 +384,9 @@ public final class Processes {
             return null;
         } catch (InvocationTargetException failure) {
             Throwable cause = failure.getCause() == null ? failure : failure.getCause();
-            return "process " + pid + " did not take the agent: " + (cause.getMessage() == null ? cause.toString() : cause.getMessage());
+            return "process " + pid + " did not take the agent: " + words(cause);
         } catch (ReflectiveOperationException | RuntimeException failure) {
-            return "process " + pid + " could not be reached: " + failure;
+            return "process " + pid + " could not be reached (" + words(failure) + ")";
         } finally {
             if (machine != null) {
                 try {
